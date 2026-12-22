@@ -1,0 +1,9 @@
+// node r.js still  | node r.js range a b outdir tl.json
+const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),path=require('path');
+(async()=>{const srv=http.createServer((q,r)=>{const f=path.join(__dirname,q.url.split('?')[0]);if(!fs.existsSync(f)||fs.statSync(f).isDirectory()&&!q.url.startsWith('/?')){r.writeHead(404);return r.end()}const g=q.url.startsWith('/?')?path.join(__dirname,'index.html'):f;r.writeHead(200,{'content-type':{'.js':'text/javascript','.html':'text/html','.png':'image/png','.jpg':'image/jpeg'}[path.extname(g)]||'application/octet-stream'});r.end(fs.readFileSync(g))}).listen(0);
+const [,,mode,...A]=process.argv;const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage();p.on('console',m=>/error|warn/i.test(m.type())&&console.log(m.text().slice(0,700)));p.on('pageerror',e=>console.log('ERR',e.message));
+const [w,h]=mode=='still'?[405,720]:[1080,1920];await p.goto(`http://localhost:${srv.address().port}/?w=${w}&h=${h}`);await p.waitForFunction('window.ready',null,{timeout:60000});
+const sv=async(f,i,t,D)=>{const d=await p.evaluate(([i,t,D])=>frame(i,t,D),[i,t,D]);fs.writeFileSync(f,Buffer.from(d.split(',')[1],'base64'))};
+if(mode=='still'){const set=(A[0]||'0,1,2,3,4,5,6,7').split(','),us=(A[1]||'.1,.5,.9').split(',');for(const i of set)for(const u of us){const D=6;const z=Date.now();await sv(`st/${i}_${u}.jpg`,+i,u*D,D);console.log(i,u,Date.now()-z)}}
+else{const[a,e,out,tl]=[+A[0],+A[1],A[2],JSON.parse(fs.readFileSync(A[3]))];for(let n=a;n<e;n++){const f=`${out}/${String(n).padStart(5,'0')}.jpg`;if(fs.existsSync(f))continue;const T=n/30;let i=tl.findIndex(x=>T<x[1]-1e-6);if(i<0)i=tl.length-1;await sv(f+'.tmp',i,T-tl[i][0],tl[i][1]-tl[i][0]);fs.renameSync(f+'.tmp',f)}}
+await b.close();srv.close()})().catch(e=>{console.log(e);process.exit(1)});
